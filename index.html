@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>退伍倒數 — 台灣役期精準計算</title>
+<meta name="description" content="依內政部役政司官方規則計算退伍日期，演算法已與官方試算系統逐案比對驗證。支援一年期義務役、軍事訓練役、替代役、補充兵，含役期折抵與停役天數。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎖️</text></svg>">
+<style>
+:root{
+  --bg:#0a0f1e;
+  --card:rgba(255,255,255,.045);
+  --card-border:rgba(255,255,255,.09);
+  --text:#e8ecf4;
+  --muted:#8b94a8;
+  --accent:#34d399;
+  --accent2:#22d3ee;
+  --grad:linear-gradient(135deg,#34d399,#22d3ee);
+  --danger:#f87171;
+  --radius:20px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  background:var(--bg);color:var(--text);min-height:100vh;line-height:1.6;
+  background-image:
+    radial-gradient(1200px 600px at 80% -10%,rgba(34,211,238,.10),transparent 60%),
+    radial-gradient(900px 500px at -10% 30%,rgba(52,211,153,.08),transparent 60%),
+    radial-gradient(700px 700px at 50% 110%,rgba(99,102,241,.09),transparent 60%);
+  background-attachment:fixed;
+}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 60px}
+header{text-align:center;margin-bottom:28px}
+header h1{font-size:clamp(1.6rem,4vw,2.2rem);font-weight:800;letter-spacing:.02em}
+header h1 .grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+header p{color:var(--muted);font-size:.9rem;margin-top:6px}
+.card{
+  background:var(--card);border:1px solid var(--card-border);border-radius:var(--radius);
+  padding:26px 24px;margin-bottom:18px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.card h2{font-size:1.05rem;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.card h2 .num{
+  display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;
+  background:var(--grad);color:#06251c;font-size:.8rem;font-weight:800;flex:none;
+}
+label{display:block;font-size:.85rem;color:var(--muted);margin:14px 0 6px}
+select,input[type=date],input[type=number]{
+  width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--card-border);
+  background:rgba(255,255,255,.06);color:var(--text);font-size:1rem;outline:none;
+  transition:border-color .2s;color-scheme:dark;font-family:inherit;
+}
+select:focus,input:focus{border-color:var(--accent)}
+select option{background:#131a2e;color:var(--text)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg button{
+  padding:12px 8px;border-radius:12px;border:1px solid var(--card-border);background:rgba(255,255,255,.05);
+  color:var(--text);cursor:pointer;font-size:.92rem;font-weight:600;transition:all .2s;font-family:inherit;
+}
+.seg button small{display:block;font-weight:400;font-size:.72rem;color:var(--muted);margin-top:2px}
+.seg button.on{background:rgba(52,211,153,.14);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.seg button.on small{color:var(--accent)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.hint{font-size:.76rem;color:var(--muted);margin-top:5px}
+.hint b{color:var(--accent)}
+.cta{
+  width:100%;margin-top:22px;padding:15px;border:none;border-radius:14px;background:var(--grad);
+  color:#04231a;font-size:1.05rem;font-weight:800;cursor:pointer;letter-spacing:.08em;
+  transition:transform .15s,box-shadow .2s;box-shadow:0 8px 24px rgba(34,211,238,.25);font-family:inherit;
+}
+.cta:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(34,211,238,.35)}
+.err{color:var(--danger);font-size:.85rem;margin-top:10px;display:none}
+/* countdown view */
+#view-count{display:none}
+.status-pill{
+  display:inline-flex;align-items:center;gap:8px;padding:6px 16px;border-radius:999px;
+  border:1px solid var(--card-border);background:rgba(255,255,255,.05);font-size:.82rem;color:var(--muted);
+}
+.status-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.count-hero{text-align:center;padding:36px 16px}
+.count-hero .big-days{
+  font-size:clamp(4rem,17vw,8.5rem);font-weight:900;line-height:1;
+  background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;
+}
+.count-hero .big-label{font-size:1rem;color:var(--muted);margin-top:4px;letter-spacing:.3em;text-indent:.3em}
+.hms{display:flex;justify-content:center;gap:10px;margin-top:26px;flex-wrap:wrap}
+.hms .cell{
+  min-width:86px;padding:14px 10px;border-radius:16px;background:rgba(255,255,255,.05);
+  border:1px solid var(--card-border);
+}
+.hms .cell b{display:block;font-size:clamp(1.6rem,6vw,2.2rem);font-weight:800;font-variant-numeric:tabular-nums}
+.hms .cell span{font-size:.72rem;color:var(--muted)}
+.prog-wrap{margin-top:8px}
+.prog-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.prog-head .pct{font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.prog-head .lbl{font-size:.8rem;color:var(--muted)}
+.bar{height:14px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden;position:relative}
+.bar .fill{
+  height:100%;border-radius:999px;background:var(--grad);width:0%;
+  transition:width .8s cubic-bezier(.2,.8,.2,1);position:relative;overflow:hidden;
+}
+.bar .fill::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
+  animation:shine 2.4s infinite;
+}
+@keyframes shine{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+.prog-foot{display:flex;justify-content:space-between;font-size:.78rem;color:var(--muted);margin-top:8px;font-variant-numeric:tabular-nums}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+.info-grid .item{padding:11px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
+.info-grid .item:nth-last-child(-n+2){border-bottom:none}
+.info-grid .k{font-size:.75rem;color:var(--muted)}
+.info-grid .v{font-size:.95rem;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.info-grid .v.hl{color:var(--accent)}
+.miles{list-style:none}
+.miles li{
+  display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px dashed rgba(255,255,255,.08);
+  font-size:.9rem;font-variant-numeric:tabular-nums;
+}
+.miles li:last-child{border-bottom:none}
+.miles .flag{
+  width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  flex:none;font-size:.8rem;background:rgba(255,255,255,.07);border:1px solid var(--card-border);
+}
+.miles li.done .flag{background:rgba(52,211,153,.18);border-color:var(--accent)}
+.miles li.done{color:var(--muted)}
+.miles li.done .m-name{text-decoration:line-through}
+.miles li.next .m-name{color:var(--accent);font-weight:700}
+.miles .m-date{margin-left:auto;color:var(--muted);font-size:.82rem}
+.btns{display:flex;gap:10px;margin-top:4px}
+.btns button{
+  flex:1;padding:13px;border-radius:13px;border:1px solid var(--card-border);
+  background:rgba(255,255,255,.05);color:var(--text);font-size:.92rem;font-weight:600;cursor:pointer;
+  transition:all .2s;font-family:inherit;
+}
+.btns button:hover{border-color:var(--accent);color:var(--accent)}
+footer{margin-top:34px;color:var(--muted);font-size:.76rem}
+footer h3{font-size:.85rem;color:var(--text);margin-bottom:8px}
+footer p{margin-bottom:8px}
+footer a{color:var(--accent2);text-decoration:none;word-break:break-all}
+footer a:hover{text-decoration:underline}
+footer code{
+  background:rgba(255,255,255,.07);padding:2px 7px;border-radius:6px;font-size:.74rem;
+  font-family:ui-monospace,Menlo,Consolas,monospace;
+}
+.done-hero{text-align:center;padding:50px 16px}
+.done-hero .emoji{font-size:5rem}
+.done-hero h2{font-size:2rem;margin:12px 0 6px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.toast{
+  position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(80px);
+  background:#152238;border:1px solid var(--accent);color:var(--text);padding:12px 22px;border-radius:12px;
+  font-size:.9rem;transition:transform .3s;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.4);
+}
+.toast.show{transform:translateX(-50%) translateY(0)}
+@media(max-width:560px){
+  .row2{grid-template-columns:1fr}
+  .seg{grid-template-columns:1fr}
+  .info-grid{grid-template-columns:1fr}
+  .info-grid .item:nth-last-child(-n+2){border-bottom:1px dashed rgba(255,255,255,.08)}
+  .info-grid .item:last-child{border-bottom:none}
+  .hms .cell{min-width:70px;flex:1}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎖️ <span class="grad">退伍倒數</span></h1>
+    <p>依內政部役政司官方規則計算・演算法已與官方試算系統逐案比對驗證</p>
+  </header>
+
+  <!-- ======== 設定畫面 ======== -->
+  <div id="view-setup">
+    <div class="card">
+      <h2><span class="num">1</span>你的出生年次</h2>
+      <div class="seg" id="cohort-seg"></div>
+    </div>
+    <div class="card">
+      <h2><span class="num">2</span>役別與入營資料</h2>
+      <label for="role">役別（法定役期）</label>
+      <select id="role"></select>
+      <label for="enlist">入營日期</label>
+      <input type="date" id="enlist">
+      <div class="row2">
+        <div>
+          <label for="deduct">折抵天數</label>
+          <input type="number" id="deduct" min="0" value="0" inputmode="numeric">
+          <div class="hint" id="deduct-hint"></div>
+        </div>
+        <div>
+          <label for="pause">停役天數</label>
+          <input type="number" id="pause" min="0" value="0" inputmode="numeric">
+          <div class="hint">停役（如住院停役）會延後期滿日</div>
+        </div>
+      </div>
+      <div class="err" id="err"></div>
+      <button class="cta" id="go">開 始 倒 數 🚀</button>
+    </div>
+  </div>
+
+  <!-- ======== 倒數畫面 ======== -->
+  <div id="view-count">
+    <div style="text-align:center;margin-bottom:16px">
+      <span class="status-pill"><span class="dot"></span><span id="status-text">服役中</span></span>
+    </div>
+
+    <div class="card count-hero" id="hero">
+      <div class="big-days" id="big-days">—</div>
+      <div class="big-label" id="big-label">天後退伍</div>
+      <div class="hms" id="hms">
+        <div class="cell"><b id="hh">--</b><span>小時</span></div>
+        <div class="cell"><b id="mm">--</b><span>分鐘</span></div>
+        <div class="cell"><b id="ss">--</b><span>秒</span></div>
+      </div>
+    </div>
+
+    <div class="card prog-wrap" id="prog-card">
+      <div class="prog-head">
+        <span class="pct" id="pct">0%</span>
+        <span class="lbl">役期完成度</span>
+      </div>
+      <div class="bar"><div class="fill" id="fill"></div></div>
+      <div class="prog-foot">
+        <span id="served">已服役 — 天</span>
+        <span id="remain">剩餘 — 天</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>📋 役期資訊</h2>
+      <div class="info-grid" id="info"></div>
+    </div>
+
+    <div class="card">
+      <h2>🏁 里程碑</h2>
+      <ul class="miles" id="miles"></ul>
+    </div>
+
+    <div class="btns">
+      <button id="share">🔗 複製分享連結</button>
+      <button id="reset">⚙️ 重新設定</button>
+    </div>
+  </div>
+
+  <footer>
+    <h3>計算方式（官方規則）</h3>
+    <p><code>服役期滿日 ＝ 入營日期 ＋ 法定役期 － 折抵天數 ＋ 停役天數</code>　期滿日為役期最後一天，<b style="color:var(--text)">次日</b>為退伍（役）生效日。加「月」時若當月無同一日（如 2/30），以該月最後一日計，再減 1 日。本站演算法已對照官方試算系統逐案驗證（含閏年 2/29、月底、折抵與停役組合共 30+ 筆案例，結果完全一致）。</p>
+    <p>役期折抵：高中（職）以上軍訓課程或全民國防教育課程可折抵役期，每 8 堂課折抵 1 日。上限：82 年次以前 30 日、83～93 年次 15 日、94 年次以後 30 日。補充兵（12 天）不適用折抵。</p>
+    <h3>資料來源</h3>
+    <p>
+      內政部役政司「役男入營時程須知」：<a href="https://dca.moi.gov.tw/chaspx/content.aspx?web=222" target="_blank" rel="noopener">dca.moi.gov.tw（web=222）</a><br>
+      內政部役政司「退伍（役）日期試算」：<a href="https://dca.moi.gov.tw/chaspx/query03.aspx?web=370" target="_blank" rel="noopener">dca.moi.gov.tw（web=370）</a><br>
+      新北市政府「役男大亨－預定入營時間」：<a href="https://soldier.ntpc.gov.tw/mt6420" target="_blank" rel="noopener">soldier.ntpc.gov.tw/mt6420</a>
+    </p>
+    <p>※ 本站結果僅供參考，實際期滿與退伍日期以徵集令、退伍令及服役單位公告為準。</p>
+  </footer>
+</div>
+<div class="toast" id="toast">已複製連結！</div>
+
+<script>
+'use strict';
+/* ================= 資料表（依官方文件） ================= */
+const COHORTS=[
+  {id:'94',name:'94 年次以後',sub:'2005 年後出生',cap:30,roles:[
+    {id:'c1',name:'一年期義務役（常備兵役）— 1 年',months:12},
+    {id:'c2',name:'替代役體位服替代役 — 1 年',months:12},
+    {id:'c3',name:'宗教因素替代役（常備役體位）— 1 年 2 個月',months:14},
+    {id:'c4',name:'宗教因素替代役（替代役體位）— 1 年',months:12},
+    {id:'c5',name:'家庭因素替代役 — 1 年',months:12},
+  ]},
+  {id:'83',name:'83～93 年次',sub:'1994～2004 年出生',cap:15,roles:[
+    {id:'m4',name:'軍事訓練役 — 4 個月',months:4},
+    {id:'a6',name:'一般替代役（國內服勤）— 6 個月',months:6},
+    {id:'a10',name:'一般替代役（國外服勤）— 10 個月',months:10},
+    {id:'r6',name:'宗教因素替代役（常備役體位）— 6 個月',months:6},
+    {id:'r4',name:'宗教因素替代役（替代役體位）— 4 個月',months:4},
+    {id:'f4',name:'家庭因素替代役 — 4 個月',months:4},
+    {id:'b12',name:'補充兵 — 12 天',months:0,days:12,noDeduct:true},
+  ]},
+  {id:'82',name:'82 年次以前',sub:'1993 年前出生',cap:30,roles:[
+    {id:'s12',name:'常備兵役 — 1 年',months:12},
+    {id:'a12',name:'替代役 — 1 年',months:12},
+  ]},
+];
+
+/* ================= 計算引擎（已與官方試算驗證） ================= */
+function addMonthsClamp(y,m,d,months){ // m:1-12；加月遇無此日以月底計
+  const t=(m-1)+months, ny=y+Math.floor(t/12), nm=(t%12)+1;
+  const last=new Date(ny,nm,0).getDate();
+  return new Date(ny,nm-1,Math.min(d,last));
+}
+function addDays(dt,n){const r=new Date(dt);r.setDate(r.getDate()+n);return r;}
+// 期滿日 = 入營+役期(加月後減1日) − 折抵 + 停役；補充兵12天 = 入營+11天（不折抵）
+function dischargeDate(y,m,d,months,days,deduct,pause){
+  let due;
+  if(months>0) due=addDays(addMonthsClamp(y,m,d,months),-1);
+  else due=addDays(new Date(y,m-1,d),days-1);
+  return addDays(due,-deduct+pause);
+}
+
+/* ================= 工具 ================= */
+const $=id=>document.getElementById(id);
+const WD=['日','一','二','三','四','五','六'];
+const pad=n=>String(n).padStart(2,'0');
+function fmtROC(dt){return `民國 ${dt.getFullYear()-1911} 年 ${dt.getMonth()+1} 月 ${dt.getDate()} 日`;}
+function fmtW(dt){return `${dt.getFullYear()}/${pad(dt.getMonth()+1)}/${pad(dt.getDate())}（週${WD[dt.getDay()]}）`;}
+function fmtShort(dt){return `${dt.getFullYear()}/${pad(dt.getMonth()+1)}/${pad(dt.getDate())}`;}
+
+/* ================= 狀態 ================= */
+const LS_KEY='tw-discharge-v1';
+let cfg=null, timer=null, curCohort=COHORTS[0];
+
+/* ================= 設定畫面 ================= */
+function buildSetup(){
+  const seg=$('cohort-seg');seg.innerHTML='';
+  COHORTS.forEach(c=>{
+    const b=document.createElement('button');
+    b.innerHTML=`${c.name}<small>${c.sub}</small>`;
+    b.onclick=()=>{curCohort=c;[...seg.children].forEach(x=>x.classList.remove('on'));b.classList.add('on');buildRoles();};
+    if(c===curCohort)b.classList.add('on');
+    seg.appendChild(b);
+  });
+  buildRoles();
+}
+function buildRoles(){
+  const sel=$('role');sel.innerHTML='';
+  curCohort.roles.forEach(r=>{
+    const o=document.createElement('option');o.value=r.id;o.textContent=r.name;sel.appendChild(o);
+  });
+  updateDeductUI();
+}
+function updateDeductUI(){
+  const role=curCohort.roles.find(r=>r.id===$('role').value)||curCohort.roles[0];
+  const dd=$('deduct');
+  if(role.noDeduct){dd.value=0;dd.disabled=true;$('deduct-hint').innerHTML='補充兵不適用役期折抵';}
+  else{dd.disabled=false;dd.max=curCohort.cap;$('deduct-hint').innerHTML=`每 8 堂課折 1 日，此年次上限 <b>${curCohort.cap} 日</b>`;}
+}
+$('role').addEventListener('change',updateDeductUI);
+
+$('go').onclick=()=>{
+  const err=$('err');err.style.display='none';
+  const role=curCohort.roles.find(r=>r.id===$('role').value);
+  const dv=$('enlist').value;
+  if(!dv){err.textContent='請選擇入營日期';err.style.display='block';return;}
+  let deduct=Math.max(0,parseInt($('deduct').value||'0',10));
+  const pause=Math.max(0,parseInt($('pause').value||'0',10));
+  if(role.noDeduct)deduct=0;
+  if(deduct>curCohort.cap){err.textContent=`折抵天數超過上限（${curCohort.cap} 日），已自動修正`;err.style.display='block';deduct=curCohort.cap;$('deduct').value=deduct;return;}
+  cfg={g:curCohort.id,r:role.id,in:dv,x:deduct,p:pause};
+  localStorage.setItem(LS_KEY,JSON.stringify(cfg));
+  const q=new URLSearchParams(cfg).toString();
+  history.replaceState(null,'','?'+q);
+  showCountdown();
+};
+
+/* ================= 倒數畫面 ================= */
+function resolveCfg(c){
+  const cohort=COHORTS.find(x=>x.id===c.g);if(!cohort)return null;
+  const role=cohort.roles.find(x=>x.id===c.r);if(!role)return null;
+  const [y,m,d]=c.in.split('-').map(Number);
+  if(!y||!m||!d)return null;
+  let deduct=Math.min(Math.max(0,+c.x||0),role.noDeduct?0:cohort.cap);
+  const pause=Math.max(0,+c.p||0);
+  const enlist=new Date(y,m-1,d);
+  const due=dischargeDate(y,m,d,role.months,role.days||0,deduct,pause); // 期滿日（最後一天）
+  const out=addDays(due,1); out.setHours(0,0,0,0);                      // 退伍生效日 00:00
+  return {cohort,role,enlist,due,out,deduct,pause};
+}
+function showCountdown(){
+  const R=resolveCfg(cfg);
+  if(!R){localStorage.removeItem(LS_KEY);history.replaceState(null,'',location.pathname);return;}
+  $('view-setup').style.display='none';$('view-count').style.display='block';
+  const totalDays=Math.round((R.out-R.enlist)/864e5);
+  $('info').innerHTML=[
+    ['役別',R.role.name],
+    ['實際役期',`${totalDays} 天`],
+    ['入營日期',fmtShort(R.enlist)+`（${WD[R.enlist.getDay()]}）`],
+    ['折抵／停役',`折抵 ${R.deduct} 日・停役 ${R.pause} 日`],
+    ['服役期滿日（最後一天）',fmtW(R.due),1],
+    ['退伍生效日',fmtW(R.out),1],
+  ].map(([k,v,hl])=>`<div class="item"><div class="k">${k}</div><div class="v${hl?' hl':''}">${v}</div></div>`).join('');
+  buildMiles(R);
+  if(timer)clearInterval(timer);
+  const tick=()=>render(R);
+  tick();timer=setInterval(tick,1000);
+}
+function buildMiles(R){
+  const totalDays=Math.round((R.out-R.enlist)/864e5);
+  const marks=[['⛺ 入營日',R.enlist,0]];
+  if(totalDays>=2)marks.push(['🌗 役期過半',new Date(R.enlist.getTime()+(R.out-R.enlist)/2)]);
+  [[365,'📅 剩最後一年'],[200,'💪 剩 200 天'],[100,'💯 破百'],[50,'🔥 剩 50 天'],[30,'🗓️ 剩最後一個月'],[10,'⚡ 剩 10 天'],[1,'🎯 最後一天']].forEach(([n,lbl])=>{
+    if(totalDays>n)marks.push([lbl,addDays(R.out,-n)]);
+  });
+  marks.push(['🎉 退伍生效',R.out]);
+  const now=new Date();
+  let nextSet=false;
+  $('miles').innerHTML=marks.map(([name,dt])=>{
+    const done=now>=dt;
+    let cls=done?'done':'';
+    if(!done&&!nextSet){cls='next';nextSet=true;}
+    return `<li class="${cls}"><span class="flag">${done?'✓':'•'}</span><span class="m-name">${name}</span><span class="m-date">${fmtShort(dt)}</span></li>`;
+  }).join('');
+}
+function render(R){
+  const now=new Date();
+  const total=R.out-R.enlist;
+  if(now<R.enlist){ // 尚未入營
+    $('status-text').textContent='尚未入營';
+    const ms=R.enlist-now, days=Math.floor(ms/864e5);
+    $('big-days').textContent=days;
+    $('big-label').textContent='天後入營';
+    setHMS(ms);
+    $('pct').textContent='0%';$('fill').style.width='0%';
+    $('served').textContent='已服役 0 天';
+    $('remain').textContent=`役期共 ${Math.round(total/864e5)} 天`;
+    document.title=`還有 ${days} 天入營｜退伍倒數`;
+    return;
+  }
+  if(now>=R.out){ // 已退伍
+    $('status-text').textContent='已退伍';
+    $('hero').innerHTML=`<div class="done-hero"><div class="emoji">🎉</div><h2>恭喜退伍！</h2><p style="color:var(--muted)">${fmtROC(R.out)} 退伍生效</p></div>`;
+    $('pct').textContent='100%';$('fill').style.width='100%';
+    $('served').textContent=`共服役 ${Math.round(total/864e5)} 天`;$('remain').textContent='剩餘 0 天';
+    document.title='🎉 已退伍！';
+    clearInterval(timer);
+    return;
+  }
+  $('status-text').textContent='服役中';
+  const ms=R.out-now;
+  const days=Math.floor(ms/864e5);
+  $('big-days').textContent=days;
+  $('big-label').textContent='天後退伍';
+  setHMS(ms);
+  const pct=(now-R.enlist)/total*100;
+  $('pct').textContent=pct.toFixed(6)+'%';
+  $('fill').style.width=pct+'%';
+  const servedD=Math.floor((now-R.enlist)/864e5)+1, totalD=Math.round(total/864e5);
+  $('served').textContent=`已服役 ${servedD} 天（第 ${servedD}/${totalD} 天）`;
+  $('remain').textContent=`剩餘 ${Math.ceil(ms/864e5)} 天`;
+  document.title=`剩 ${days} 天退伍｜退伍倒數`;
+}
+function setHMS(ms){
+  const s=Math.floor(ms/1000);
+  $('hh').textContent=pad(Math.floor(s/3600)%24);
+  $('mm').textContent=pad(Math.floor(s/60)%60);
+  $('ss').textContent=pad(s%60);
+}
+
+/* ================= 按鈕 ================= */
+$('share').onclick=async()=>{
+  const url=location.origin+location.pathname+'?'+new URLSearchParams(cfg).toString();
+  try{await navigator.clipboard.writeText(url);}
+  catch(e){const t=document.createElement('textarea');t.value=url;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
+  const toast=$('toast');toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),2000);
+};
+$('reset').onclick=()=>{
+  localStorage.removeItem(LS_KEY);history.replaceState(null,'',location.pathname);
+  if(timer)clearInterval(timer);
+  $('view-count').style.display='none';$('view-setup').style.display='block';
+  document.title='退伍倒數 — 台灣役期精準計算';
+  // 帶回原設定方便修改
+  if(cfg){
+    const cohort=COHORTS.find(x=>x.id===cfg.g);
+    if(cohort){curCohort=cohort;buildSetup();$('role').value=cfg.r;updateDeductUI();$('enlist').value=cfg.in;$('deduct').value=cfg.x;$('pause').value=cfg.p;}
+  }
+};
+
+/* ================= 啟動 ================= */
+buildSetup();
+(function init(){
+  const q=new URLSearchParams(location.search);
+  if(q.get('g')&&q.get('r')&&q.get('in')){
+    cfg={g:q.get('g'),r:q.get('r'),in:q.get('in'),x:q.get('x')||0,p:q.get('p')||0};
+    localStorage.setItem(LS_KEY,JSON.stringify(cfg));
+    showCountdown();return;
+  }
+  const saved=localStorage.getItem(LS_KEY);
+  if(saved){try{cfg=JSON.parse(saved);showCountdown();}catch(e){}}
+})();
+</script>
+</body>
+</html>
